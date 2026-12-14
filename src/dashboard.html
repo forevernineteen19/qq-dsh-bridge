@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QQ 任务控制台</title>
+<meta name="theme-color" content="#070a10">
+<meta name="description" content="QQ ↔ DeepSeek Harness 的任务派发与实时监控">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f18'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%234ade80' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%234ade80'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#070a10;
+    --panel:rgba(255,255,255,.035);
+    --panel-2:rgba(255,255,255,.055);
+    --line:rgba(255,255,255,.08);
+    --line-strong:rgba(255,255,255,.14);
+    --text:#e8edf5;
+    --muted:#8b96a8;
+    --dim:#5b6577;
+    --green:#4ade80;
+    --blue:#60a5fa;
+    --red:#f87171;
+    --amber:#fbbf24;
+    --violet:#a78bfa;
+    --mono:"Cascadia Code","JetBrains Mono",Consolas,"SF Mono",monospace;
+    --sans:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);
+    -webkit-font-smoothing:antialiased;overflow:hidden;
+  }
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;
+    background:
+      radial-gradient(900px 500px at 12% -10%, rgba(74,222,128,.10), transparent 60%),
+      radial-gradient(700px 400px at 95% 0%, rgba(96,165,250,.09), transparent 60%),
+      radial-gradient(600px 500px at 60% 110%, rgba(167,139,250,.06), transparent 60%);
+  }
+  body::after{
+    content:"";position:fixed;inset:0;pointer-events:none;opacity:.35;
+    background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);
+    background-size:44px 44px;
+    mask-image:radial-gradient(ellipse at 50% 0%, #000 30%, transparent 85%);
+  }
+  .app{position:relative;z-index:1;height:100%;display:flex;flex-direction:column;padding:18px 22px 14px;gap:14px;max-width:1680px;margin:0 auto}
+
+  header{display:flex;align-items:center;gap:16px;flex:none}
+  .brand{display:flex;align-items:center;gap:12px;min-width:260px}
+  .mark{width:38px;height:38px;border-radius:12px;border:1px solid rgba(74,222,128,.35);background:rgba(74,222,128,.08);display:grid;place-items:center;position:relative}
+  .mark i{width:12px;height:12px;border-radius:50%;background:var(--green);box-shadow:0 0 18px rgba(74,222,128,.8);animation:breathe 2.6s ease-in-out infinite}
+  .mark::after{content:"";position:absolute;inset:-7px;border-radius:18px;border:1px solid rgba(74,222,128,.12)}
+  @keyframes breathe{0%,100%{transform:scale(1);opacity:.85}50%{transform:scale(1.35);opacity:1}}
+  .brand h1{margin:0;font-size:17px;font-weight:650;letter-spacing:.02em}
+  .brand p{margin:2px 0 0;font-size:11.5px;color:var(--dim);letter-spacing:.14em;text-transform:uppercase}
+  .head-mid{flex:1}
+  .pills{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  .pill{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border:1px solid var(--line);background:var(--panel);border-radius:999px;font-size:12.5px;color:var(--muted);white-space:nowrap}
+  .pill .dot{width:7px;height:7px;border-radius:50%;background:var(--dim)}
+  .pill.ok{border-color:rgba(74,222,128,.28);color:#bdf5d0;background:rgba(74,222,128,.07)}
+  .pill.ok .dot{background:var(--green);box-shadow:0 0 10px rgba(74,222,128,.9)}
+  .pill.bad{border-color:rgba(248,113,113,.3);color:#ffd0d0;background:rgba(248,113,113,.07)}
+  .pill.bad .dot{background:var(--red);box-shadow:0 0 10px rgba(248,113,113,.9)}
+  .pill.warn{border-color:rgba(251,191,36,.3);color:#f5e3b6;background:rgba(251,191,36,.07)}
+  .pill.warn .dot{background:var(--amber);box-shadow:0 0 10px rgba(251,191,36,.8)}
+  .clock{font-family:var(--mono);font-size:13px;color:var(--muted);min-width:74px;text-align:right}
+
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;flex:none}
+  .stat{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:11px 14px;display:flex;align-items:baseline;gap:10px}
+  .stat b{font-family:var(--mono);font-size:24px;font-weight:600;letter-spacing:-.02em}
+  .stat span{font-size:12px;color:var(--dim)}
+  .stat.s-run b{color:var(--green)}
+  .stat.s-queue b{color:var(--amber)}
+  .stat.s-done b{color:var(--blue)}
+  .stat.s-fail b{color:var(--red)}
+
+  .main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.72fr) minmax(330px,.9fr);gap:14px}
+  .col{min-height:0;display:flex;flex-direction:column;gap:14px}
+
+  .panel{border:1px solid var(--line);background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.02));border-radius:18px;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+  .panel-head{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line);flex:none}
+  .panel-head h2{margin:0;font-size:12px;font-weight:600;letter-spacing:.16em;color:var(--muted);text-transform:uppercase}
+  .panel-head .spacer{flex:1}
+  .panel-head .hint{font-size:11.5px;color:var(--dim)}
+  .body{padding:14px 16px;overflow:auto;min-height:0;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent}
+  .body::-webkit-scrollbar{width:8px;height:8px}
+  .body::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:8px}
+
+  /* 任务卡 */
+  .task{border:1px solid var(--line);border-radius:16px;margin-bottom:12px;background:rgba(8,12,20,.55);overflow:hidden;position:relative}
+  .task::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,var(--green),rgba(74,222,128,.15))}
+  .task.err::before{background:linear-gradient(180deg,var(--red),rgba(248,113,113,.15))}
+  .task-top{display:flex;align-items:center;gap:12px;padding:13px 16px 10px}
+  .who{display:flex;align-items:center;gap:9px;min-width:0}
+  .avatar{width:30px;height:30px;border-radius:10px;background:linear-gradient(135deg,rgba(74,222,128,.25),rgba(96,165,250,.18));border:1px solid rgba(74,222,128,.3);display:grid;place-items:center;font-size:12px;color:#c9f7da;font-family:var(--mono)}
+  .who .name{font-size:13px;color:#dfe7f2;font-weight:600;white-space:nowrap}
+  .who .sub{font-size:11px;color:var(--dim);font-family:var(--mono)}
+  .elapsed{margin-left:auto;font-family:var(--mono);font-size:26px;letter-spacing:-.03em;color:#f2f7ff;display:flex;align-items:baseline;gap:8px}
+  .elapsed small{font-size:10px;letter-spacing:.18em;color:var(--dim);text-transform:uppercase}
+  .badge{font-size:11px;padding:4px 9px;border-radius:999px;border:1px solid rgba(74,222,128,.35);color:#b9f6cd;background:rgba(74,222,128,.09);display:inline-flex;align-items:center;gap:6px}
+  .badge .spin{width:8px;height:8px;border-radius:50%;border:1.5px solid rgba(74,222,128,.35);border-top-color:var(--green);animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .prompt{padding:0 16px 12px;font-size:14.5px;line-height:1.55;color:#dfe6f1;word-break:break-word}
+  .meta{display:flex;gap:14px;flex-wrap:wrap;padding:0 16px 12px;font-size:11.5px;color:var(--dim);font-family:var(--mono)}
+  .meta b{color:var(--muted);font-weight:500}
+  .meta .live{color:var(--green)}
+  .timeline{margin:0 12px 12px;padding:10px 8px;border:1px solid rgba(255,255,255,.05);background:rgba(0,0,0,.22);border-radius:11px;max-height:280px;overflow:auto;font-family:var(--mono);font-size:12px;line-height:1.5;scrollbar-width:thin}
+  .ev{display:grid;grid-template-columns:64px 14px 1fr;gap:6px;padding:2px 4px;border-radius:6px}
+  .ev:hover{background:rgba(255,255,255,.03)}
+  .ev-time{color:#4f5a6d}
+  .ev-dot{position:relative;display:flex;justify-content:center}
+  .ev-dot::before{content:"";width:5px;height:5px;border-radius:50%;background:#64748b;margin-top:6px}
+  .ev.tool .ev-dot::before{background:var(--violet)}
+  .ev.result .ev-dot::before{background:var(--green)}
+  .ev.error .ev-dot::before{background:var(--red)}
+  .ev.say .ev-dot::before{background:var(--blue)}
+  .ev-text{color:#b9c4d4;word-break:break-word}
+  .ev.tool .ev-text{color:#d8ccff}
+  .ev.tool .ev-text b{color:var(--violet);font-weight:600}
+  .ev.error .ev-text{color:#ffc4c4}
+  .ev.result .ev-text{color:#9fdcb4}
+  .ev.say .ev-text{color:#cfe4ff}
+  .actions{display:flex;gap:8px;padding:0 16px 14px}
+  button{font-family:var(--sans);font-size:12.5px;color:var(--muted);background:rgba(255,255,255,.05);border:1px solid var(--line-strong);border-radius:9px;padding:7px 12px;cursor:pointer;transition:.15s}
+  button:hover{background:rgba(255,255,255,.1);color:var(--text)}
+  button.danger{color:#ffc7c7;border-color:rgba(248,113,113,.35);background:rgba(248,113,113,.07)}
+  button.danger:hover{background:rgba(248,113,113,.16)}
+  button:disabled{opacity:.45;cursor:default}
+
+  .empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--dim);padding:30px}
+  .radar{width:92px;height:92px;border-radius:50%;border:1px solid rgba(74,222,128,.18);position:relative;display:grid;place-items:center}
+  .radar::before,.radar::after{content:"";position:absolute;border-radius:50%;border:1px solid rgba(74,222,128,.12);inset:14px}
+  .radar::after{inset:30px}
+  .radar i{width:10px;height:10px;border-radius:50%;background:rgba(74,222,128,.55);box-shadow:0 0 22px rgba(74,222,128,.6)}
+  .radar span{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,rgba(74,222,128,.28),transparent 120deg);animation:scan 3.4s linear infinite;mask-image:radial-gradient(circle,transparent 30%,#000 72%)}
+  @keyframes scan{to{transform:rotate(360deg)}}
+  .empty b{color:var(--muted);font-size:14px;font-weight:600}
+  .empty p{margin:0;font-size:12.5px;line-height:1.7;text-align:center}
+
+  .queue-item{display:flex;gap:10px;align-items:baseline;padding:8px 2px;border-bottom:1px dashed rgba(255,255,255,.06);font-size:12.5px;color:var(--muted)}
+  .queue-item:last-child{border-bottom:0}
+  .queue-item .k{font-family:var(--mono);font-size:11px;color:var(--amber);white-space:nowrap}
+  .queue-item .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .queue-item .w{font-family:var(--mono);font-size:11px;color:var(--dim)}
+
+  .hist{padding:9px 2px;border-bottom:1px solid rgba(255,255,255,.05);display:flex;gap:9px;align-items:flex-start;font-size:12.5px}
+  .hist:last-child{border-bottom:0}
+  .hist .st{width:7px;height:7px;border-radius:50%;margin-top:6px;flex:none;background:var(--dim)}
+  .hist.done .st{background:var(--blue)}
+  .hist.error .st{background:var(--red)}
+  .hist.timeout .st{background:var(--amber)}
+  .hist.cancelled .st{background:#94a3b8}
+  .hist .h-main{flex:1;min-width:0}
+  .hist .h-p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cfd8e5}
+  .hist .h-m{font-family:var(--mono);font-size:10.5px;color:var(--dim);margin-top:3px;display:flex;gap:10px}
+  .hist .h-files{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .hist .h-files a{font-size:11px;color:#9ad9ff;text-decoration:none;border:1px solid rgba(96,165,250,.25);background:rgba(96,165,250,.07);padding:2px 7px;border-radius:6px}
+  .hist .h-files a:hover{background:rgba(96,165,250,.16)}
+
+  .logbox{margin:0;padding:12px 14px;font-family:var(--mono);font-size:11.5px;line-height:1.55;color:#9aa7ba;white-space:pre-wrap;word-break:break-all;overflow:auto;flex:1;min-height:0;background:rgba(0,0,0,.25);border-top:1px solid rgba(255,255,255,.04)}
+  .logbox .lv-WARN{color:var(--amber)}
+  .logbox .lv-ERROR{color:var(--red)}
+  .logbox .lv-INFO{color:#9fc4a9}
+
+  footer{display:flex;gap:14px;align-items:center;font-size:11px;color:var(--dim);flex:none}
+  footer .k{font-family:var(--mono)}
+  footer .spacer{flex:1}
+  .live-dot{width:6px;height:6px;border-radius:50%;background:var(--green);animation:breathe 2s infinite}
+
+  /* 工作流 / 准备工作 */
+  .workflow{flex:none}
+  .workflow .panel-head{padding:9px 16px}
+  .workflow .panel-head button{padding:5px 11px;font-size:11.5px;border-radius:8px}
+  .workflow .panel-head .hint{margin-right:4px}
+  .acct-bar{display:flex;align-items:center;gap:8px;padding:10px 16px 2px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+  .acct-bar .acct-label{font-size:11px;letter-spacing:.1em;color:var(--dim)}
+  .acct-bar select{font-family:var(--mono);font-size:12px;color:#cfd8e5;background:rgba(255,255,255,.05);border:1px solid var(--line-strong);border-radius:8px;padding:5px 8px;outline:none;max-width:380px}
+  .acct-bar select option{background:#0b0f18;color:#cfd8e5}
+  .acct-bar button{padding:5px 11px;font-size:11.5px;border-radius:8px}
+  .acct-bar .hint{font-size:11px;color:var(--dim)}
+  .wf-steps{display:flex;gap:8px;padding:10px 14px 4px;flex-wrap:wrap}
+  .wf-step{flex:1 1 150px;min-width:140px;border:1px solid rgba(255,255,255,.06);border-radius:11px;padding:8px 11px;background:rgba(0,0,0,.18);display:flex;gap:9px;align-items:flex-start;transition:.2s}
+  .wf-step .dot{width:7px;height:7px;border-radius:50%;margin-top:5px;flex:none;background:#64748b}
+  .wf-step.ok{border-color:rgba(74,222,128,.18)}
+  .wf-step.ok .dot{background:var(--green);box-shadow:0 0 9px rgba(74,222,128,.7)}
+  .wf-step.warn{border-color:rgba(251,191,36,.25)}
+  .wf-step.warn .dot{background:var(--amber);box-shadow:0 0 9px rgba(251,191,36,.6)}
+  .wf-step.err{border-color:rgba(248,113,113,.28)}
+  .wf-step.err .dot{background:var(--red);box-shadow:0 0 9px rgba(248,113,113,.6)}
+  .wf-step .wt{font-size:11.5px;color:#cfd8e5;line-height:1.35}
+  .wf-step .wd{font-size:10.5px;color:var(--dim);margin-top:2px;line-height:1.35;font-family:var(--mono)}
+  .wf-alert{margin:6px 14px 12px;padding:8px 12px;border-radius:9px;font-size:12px;line-height:1.5;border:1px solid rgba(251,191,36,.22);background:rgba(251,191,36,.06);color:#f3dfae;display:flex;gap:8px;align-items:flex-start}
+  .wf-alert.bad{border-color:rgba(248,113,113,.28);background:rgba(248,113,113,.07);color:#ffd0d0}
+  .wf-alert.ok{border-color:rgba(74,222,128,.2);background:rgba(74,222,128,.05);color:#b6edc8}
+  .wf-alert b{font-weight:600}
+  .wf-flash{display:block;margin-top:4px;font-size:11px;color:var(--dim);font-family:var(--mono)}
+
+  @media (max-width:1100px){
+    .main{grid-template-columns:1fr}
+    .col.right{display:none}
+    body{overflow:auto}
+    .app{height:auto}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="mark"><i></i></div>
+      <div>
+        <h1>QQ 任务控制台</h1>
+        <p>DeepSeek Harness · Mission Control</p>
+      </div>
+    </div>
+    <div class="head-mid"></div>
+    <div class="pills">
+      <span class="pill" id="pill-qq"><span class="dot"></span><span id="qq-text">QQ 读取中…</span></span>
+      <span class="pill" id="pill-ws"><span class="dot"></span><span id="ws-text">OneBot 连接中…</span></span>
+      <span class="clock" id="clock">--:--:--</span>
+    </div>
+  </header>
+
+  <section class="stats">
+    <div class="stat s-run"><b id="st-run">0</b><span>运行中</span></div>
+    <div class="stat s-queue"><b id="st-queue">0</b><span>排队</span></div>
+    <div class="stat s-done"><b id="st-done">0</b><span>已完成</span></div>
+    <div class="stat s-fail"><b id="st-fail">0</b><span>失败</span></div>
+  </section>
+
+  <section class="panel workflow" id="workflow">
+    <div class="panel-head">
+      <h2>准备工作 · 工作流</h2>
+      <div class="spacer"></div>
+      <span class="hint" id="wf-hint">自检中…</span>
+      <button id="btn-repair" title="自动拉起守护 / SnowLuma，必要时重启注入">一键修复</button>
+      <button id="btn-logs">日志目录</button>
+    </div>
+    <div class="acct-bar">
+      <span class="acct-label">机器人账号</span>
+      <select id="acct-select" title="选择要连接 DSH 的 QQ 账号"></select>
+      <button id="btn-switch">切换连接</button>
+      <span class="hint" id="acct-hint"></span>
+    </div>
+    <div class="wf-steps" id="wf-steps"></div>
+    <div class="wf-alert" id="wf-alert" hidden></div>
+  </section>
+
+  <div class="main">
+    <div class="col left">
+      <section class="panel" style="flex:1">
+        <div class="panel-head">
+          <h2>实时任务</h2>
+          <div class="spacer"></div>
+          <span class="hint" id="task-hint">等待任务</span>
+        </div>
+        <div class="body" id="tasks">
+          <div class="empty">
+            <div class="radar"><span></span><i></i></div>
+            <b>当前没有执行中的任务</b>
+            <p>在 QQ 里给机器人号发任务，<br>消息里带上口令「任务开始」，任务会立刻出现在这里。</p>
+          </div>
+        </div>
+      </section>
+      <section class="panel" id="queue-panel" style="flex:none;display:none">
+        <div class="panel-head"><h2>排队中</h2><div class="spacer"></div><span class="hint" id="queue-hint"></span></div>
+        <div class="body" id="queue" style="max-height:130px"></div>
+      </section>
+    </div>
+
+    <div class="col right">
+      <section class="panel" style="flex:1.05">
+        <div class="panel-head"><h2>最近完成</h2><div class="spacer"></div><span class="hint" id="hist-hint"></span></div>
+        <div class="body" id="history"></div>
+      </section>
+      <section class="panel" style="flex:1">
+        <div class="panel-head"><h2>桥接日志</h2><div class="spacer"></div><span class="hint">实时</span></div>
+        <pre class="logbox" id="log">加载中…</pre>
+      </section>
+    </div>
+  </div>
+
+  <footer>
+    <span class="live-dot"></span>
+    <span>监视台 <span class="k" id="ui-url">http://127.0.0.1:3200</span> · 每秒刷新</span>
+    <span class="k" id="install-app" style="cursor:pointer" title="把监视台安装成独立窗口应用">安装为桌面应用</span>
+    <span class="spacer"></span>
+    <span class="k" id="uptime">—</span>
+    <span class="k" id="last-refresh">—</span>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const $ = (s, el = document) => el.querySelector(s);
+  let state = null;
+  let offline = false;
+  let repairNote = null;
+  let acctSignature = '';
+
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function fmtDur(ms) {
+    const s = Math.max(0, Math.round(ms / 1000));
+    if (s < 60) return s + ' 秒';
+    const m = Math.floor(s / 60);
+    if (m < 60) return m + ' 分 ' + (s % 60) + ' 秒';
+    return Math.floor(m / 60) + ' 小时 ' + (m % 60) + ' 分';
+  }
+  function fmtClock(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+    return (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(ss).padStart(2, '0');
+  }
+  function rel(ts) {
+    if (!ts) return '';
+    const d = Date.now() - ts;
+    if (d < 1500) return '刚刚';
+    if (d < 60000) return Math.floor(d / 1000) + ' 秒前';
+    if (d < 3600000) return Math.floor(d / 60000) + ' 分钟前';
+    return Math.floor(d / 3600000) + ' 小时前';
+  }
+  function hhmmss(ts) {
+    return new Date(ts).toLocaleTimeString('zh-CN', { hour12: false });
+  }
+
+  const STATUS_TEXT = { running: '运行中', done: '完成', error: '失败', timeout: '超时', cancelled: '已取消', queued: '排队' };
+
+  function renderHeader() {
+    if (!state) return;
+    const b = state.bridge;
+    const qq = $('#pill-qq'), ws = $('#pill-ws');
+    const setupQq = (state.setup || {}).qq || {};
+    const online = !!b.selfId;
+    if (online) {
+      qq.className = 'pill ok';
+      $('#qq-text').textContent = `QQ ${b.selfId}${b.nickname ? ' · ' + b.nickname : ''}`;
+    } else if (setupQq.loggedIn) {
+      qq.className = 'pill warn';
+      $('#qq-text').textContent = `QQ ${setupQq.expected || ''} 已登录 · 连接中`;
+    } else {
+      qq.className = 'pill bad';
+      $('#qq-text').textContent = setupQq.expected ? `QQ ${setupQq.expected} 未登录` : 'QQ 未上线';
+    }
+    ws.className = 'pill ' + (b.ws ? 'ok' : 'bad');
+    $('#ws-text').textContent = b.ws ? 'OneBot 已连接' : 'OneBot 断开';
+    $('#ui-url').textContent = `http://${state.ui.host}:${state.ui.port}`;
+    $('#uptime').textContent = '已运行 ' + fmtDur(b.uptimeMs);
+    $('#clock').textContent = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+    $('#st-run').textContent = state.stats.running;
+    $('#st-queue').textContent = state.stats.queued;
+    $('#st-done').textContent = state.stats.done;
+    $('#st-fail').textContent = state.stats.failed;
+    $('#last-refresh').textContent = '更新于 ' + hhmmss(Date.now());
+  }
+
+  function renderSetup() {
+    const s = state.setup || {};
+    const dsh = s.dsh || {}, qq = s.qq || {}, snow = s.snowluma || {}, ob = s.onebot || {}, sup = s.supervisor || {};
+    const trigger = s.trigger || '任务开始';
+    const steps = [
+      { label: 'DSH 环境', ok: !!dsh.installed && !!dsh.patch, warn: dsh.installed && !dsh.patch, detail: dsh.installed ? (dsh.patch ? '就绪' : '缺凭据补丁') : '未找到安装' },
+      { label: 'QQ 登录', ok: !!qq.loggedIn, detail: qq.loggedIn ? `${qq.expected || ''}${qq.nickname ? ' · ' + qq.nickname : ''}` : `等待登录 ${qq.expected || ''}` },
+      { label: 'SnowLuma 注入', ok: !!snow.running, detail: snow.running ? '运行中' : (snow.installed ? '未运行' : '未安装') },
+      { label: 'OneBot 接口', ok: !!ob.connected, detail: ob.connected ? '已连接' : '未连接' },
+      { label: '桥接 / 监视台', ok: true, detail: `端口 ${(s.bridge || {}).ui || 3200}` },
+      { label: '守护进程', ok: !!sup.alive, detail: sup.alive ? `PID ${sup.pid}` : '未运行（一键连接会启动）' },
+    ];
+    $('#wf-steps').innerHTML = steps.map((st) => {
+      const cls = st.ok ? 'ok' : (st.warn ? 'warn' : 'err');
+      return `<div class="wf-step ${cls}"><span class="dot"></span><div><div class="wt">${esc(st.label)}</div><div class="wd">${esc(st.detail)}</div></div></div>`;
+    }).join('');
+
+    const accounts = s.accounts || [];
+    const sel = $('#acct-select');
+    const sig = accounts.map((a) => `${a.uin}:${a.online ? 1 : 0}:${a.nickname || ''}:${a.current ? 1 : 0}`).join('|');
+    if (sig !== acctSignature) {
+      acctSignature = sig;
+      if (!accounts.length) {
+        sel.innerHTML = '<option value="">（没有账号配置）</option>';
+      } else {
+        sel.innerHTML = accounts
+          .map((a) => `<option value="${a.uin}"${a.current ? ' selected' : ''}>${a.uin}${a.nickname ? ' · ' + esc(a.nickname) : ''}${a.online ? ' · 在线' : ' · 未登录'}</option>`)
+          .join('');
+      }
+    }
+    const cur = accounts.find((a) => a.current);
+    $('#acct-hint').textContent = cur ? `当前 ${cur.uin}${cur.online ? ' · 在线' : ' · 未登录'}` : '';
+
+    const alert = $('#wf-alert');
+    const pendingCount = (state.pending || []).reduce((n, p) => n + (p.count || 0), 0);
+    const pendingText = pendingCount ? ` 另有 ${pendingCount} 条消息在等待口令「${esc(trigger)}」。` : '';
+    let msg = '', bad = true;
+    if (!dsh.installed || !dsh.patch) {
+      msg = 'DSH 路径或凭据补丁不对：检查 config.json 的 dsh.exe / cli / patchFile。';
+    } else if (!qq.loggedIn) {
+      msg = `请先在电脑上登录 QQ ${qq.expected || ''}，登录后 10~30 秒会自动接通。`;
+      bad = false;
+    } else if (!snow.running) {
+      msg = 'SnowLuma 没运行：点「一键修复」。';
+    } else if (!ob.connected) {
+      msg = 'QQ 已登录但 OneBot 还没连上：点「一键修复」重启注入。';
+    } else if (!sup.alive) {
+      msg = '守护进程没运行：点「一键修复」。';
+    } else if (dsh.credentials === false) {
+      msg = '没找到 DSH 账号凭据：请先打开 DSH 登录一次。';
+      bad = false;
+    }
+
+    if (!msg) {
+      alert.hidden = false;
+      alert.className = 'wf-alert ok';
+      alert.innerHTML = `<span>✔ 全部就绪：在 QQ 里发任务时带上口令「<b>${esc(trigger)}</b>」。${pendingText}${repairNote && Date.now() - repairNote.at < 20000 ? `<br><span class="wf-flash">最近修复：${esc(repairNote.text)}</span>` : ''}</span>`;
+      $('#wf-hint').textContent = '全部就绪';
+    } else {
+      alert.hidden = false;
+      alert.className = 'wf-alert' + (bad ? ' bad' : '');
+      alert.innerHTML = `<span>${esc(msg)}${pendingText}${repairNote && Date.now() - repairNote.at < 20000 ? `<br><span class="wf-flash">最近修复：${esc(repairNote.text)}</span>` : ''}</span>`;
+      $('#wf-hint').textContent = '有未完成项';
+    }
+  }
+
+  function eventHtml(e) {
+    const t = hhmmss(e.at).slice(0, 8);
+    if (e.kind === 'tool') {
+      return `<div class="ev tool"><span class="ev-time">${t}</span><span class="ev-dot"></span><span class="ev-text"><b>${esc(friendly(e.tool))}</b> ${esc(e.text)}</span></div>`;
+    }
+    if (e.kind === 'result') {
+      return `<div class="ev result"><span class="ev-time">${t}</span><span class="ev-dot"></span><span class="ev-text">${esc(e.text || '完成')}</span></div>`;
+    }
+    if (e.kind === 'error') {
+      return `<div class="ev error"><span class="ev-time">${t}</span><span class="ev-dot"></span><span class="ev-text">${esc(e.text)}</span></div>`;
+    }
+    if (e.kind === 'say') {
+      return `<div class="ev say"><span class="ev-time">${t}</span><span class="ev-dot"></span><span class="ev-text">${esc(e.text)}</span></div>`;
+    }
+    return `<div class="ev"><span class="ev-time">${t}</span><span class="ev-dot"></span><span class="ev-text">${esc(e.text)}</span></div>`;
+  }
+  function friendly(name) {    const map = { pwsh: '执行命令', bash: '执行命令', read: '读文件', write: '写文件', edit: '改文件', glob: '找文件', grep: '搜内容', web_search: '搜索', web_fetch: '打开网页', todo_write: '整理步骤', subagent: '子任务', skill: '技能', present: '成品' };
+    return map[name] || name;
+  }
+
+  function taskHtml(t) {
+    const events = (t.events || []).slice(-26).map(eventHtml).join('');
+    const idle = Date.now() - t.lastEventAt;
+    const doing = t.toolLabel ? `正在${esc(t.toolLabel)}` : '思考中';
+    return `
+      <article class="task" data-key="${esc(t.key)}">
+        <div class="task-top">
+          <div class="who">
+            <div class="avatar">${t.kind === 'private' ? '私' : '群'}</div>
+            <div>
+              <div class="name">${t.kind === 'private' ? '私聊' : '群聊'} · ${esc(t.chatId)}</div>
+              <div class="sub">${esc(t.sessionId || '新会话')}</div>
+            </div>
+          </div>
+          <div class="elapsed"><span data-elapsed="${t.startedAt}">${fmtClock(t.elapsedMs)}</span><small>运行中</small></div>
+          <span class="badge"><span class="spin"></span>${doing}</span>
+        </div>
+        <div class="prompt">${esc(t.prompt)}</div>
+        <div class="meta">
+          <span>步骤 <b>#${t.step || 0}</b></span>
+          <span>最后活动 <b>${rel(t.lastEventAt)}</b></span>
+          <span>空闲 <b>${fmtDur(idle)}</b></span>
+          <span class="live">● ${t.events?.length || 0} 条事件</span>
+        </div>
+        <div class="timeline" data-key="${esc(t.key)}">${events || '<div class="ev"><span class="ev-time"></span><span class="ev-dot"></span><span class="ev-text">已启动，等待模型响应…</span></div>'}</div>
+        <div class="actions">
+          <button class="danger" data-cancel="${esc(t.key)}">停止任务</button>
+          <button data-open="${esc(t.key)}">打开工作目录</button>
+        </div>
+      </article>`;
+  }
+
+  function renderTasks() {
+    const wrap = $('#tasks');
+    const scrolls = new Map();
+    wrap.querySelectorAll('.timeline').forEach((el) => {
+      scrolls.set(el.dataset.key, { top: el.scrollTop, bottom: el.scrollHeight - el.scrollTop - el.clientHeight < 36 });
+    });
+
+    if (!state.current.length) {
+      wrap.innerHTML = `<div class="empty">
+        <div class="radar"><span></span><i></i></div>
+        <b>当前没有执行中的任务</b>
+        <p>在 QQ 里给 ${esc(state.bridge.selfId || '机器人')} 发任务，<br>消息里带上口令「${esc((state.setup || {}).trigger || '任务开始')}」，任务会立刻出现在这里。</p>
+      </div>`;
+    } else {
+      wrap.innerHTML = state.current.map(taskHtml).join('');
+    }
+
+    wrap.querySelectorAll('.timeline').forEach((el) => {
+      const s = scrolls.get(el.dataset.key);
+      if (!s) { el.scrollTop = el.scrollHeight; return; }
+      if (s.bottom) el.scrollTop = el.scrollHeight; else el.scrollTop = s.top;
+    });
+
+    wrap.querySelectorAll('[data-cancel]').forEach((btn) => {
+      btn.onclick = async () => {
+        if (!confirm('确定停止这个任务？')) return;
+        btn.disabled = true;
+        await fetch('/api/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: btn.dataset.cancel }) });
+      };
+    });
+    wrap.querySelectorAll('[data-open]').forEach((btn) => {
+      btn.onclick = () => fetch('/api/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: btn.dataset.open }) });
+    });
+
+    $('#task-hint').textContent = state.current.length ? `${state.current.length} 个任务执行中` : '等待任务';
+  }
+
+  function renderQueue() {
+    const panel = $('#queue-panel'), box = $('#queue');
+    if (!state.queue.length) { panel.style.display = 'none'; return; }
+    panel.style.display = 'flex';
+    $('#queue-hint').textContent = `${state.queue.length} 条`;
+    box.innerHTML = state.queue.map((q) => `<div class="queue-item"><span class="k">${esc(q.key)}</span><span class="t">${esc(q.prompt)}</span><span class="w">等 ${fmtDur(q.waitingMs)}</span></div>`).join('');
+  }
+
+  function renderHistory() {
+    const box = $('#history');
+    if (!state.history.length) {
+      box.innerHTML = `<div class="empty" style="height:auto;padding:24px 10px"><b style="font-size:13px">还没有完成记录</b><p>任务结束后会保留最近 20 条。</p></div>`;
+      return;
+    }
+    $('#hist-hint').textContent = `最近 ${state.history.length} 条`;
+    box.innerHTML = state.history.map((h) => {
+      const files = (h.files || []).map((f) => `<a href="/api/file?key=${encodeURIComponent(h.key)}&name=${encodeURIComponent(f.name)}">${esc(f.name)}</a>`).join('');
+      return `<div class="hist ${h.status}">
+        <span class="st"></span>
+        <div class="h-main">
+          <div class="h-p" title="${esc(h.prompt)}">${esc(h.prompt)}</div>
+          <div class="h-m"><span>${esc(h.key)}</span><span>${STATUS_TEXT[h.status] || h.status}</span><span>${fmtDur(h.durationMs)}</span><span>${rel(h.endedAt)}</span></div>
+          ${files ? `<div class="h-files">${files}</div>` : ''}
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  async function loadLog() {
+    try {
+      const r = await fetch('/api/log?lines=160', { cache: 'no-store' });
+      const j = await r.json();
+      const el = $('#log');
+      const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+      el.innerHTML = String(j.text || '').split('\n').map((line) => {
+        const lv = /\] (WARN|ERROR|INFO|DEBUG)/.exec(line);
+        return `<span class="lv-${lv ? lv[1] : 'INFO'}">${esc(line)}</span>`;
+      }).join('\n');
+      if (atBottom) el.scrollTop = el.scrollHeight;
+    } catch {}
+  }
+
+  async function tick() {
+    try {
+      const r = await fetch('/api/state', { cache: 'no-store' });
+      state = await r.json();
+      offline = false;
+      renderHeader();
+      renderSetup();
+      renderTasks();
+      renderQueue();
+      renderHistory();
+    } catch (e) {
+      offline = true;
+      $('#pill-ws').className = 'pill bad';
+      $('#ws-text').textContent = '监视台与桥接断开';
+      $('#last-refresh').textContent = '重试中…';
+    }
+  }
+
+  // 本地计时器：不重新拉数据也能走动
+  setInterval(() => {
+    document.querySelectorAll('[data-elapsed]').forEach((el) => {
+      const t = Number(el.dataset.elapsed);
+      if (t) el.textContent = fmtClock(Date.now() - t);
+    });
+    $('#clock').textContent = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  }, 250);
+
+  // 工作流按钮
+  $('#btn-repair').addEventListener('click', async () => {
+    const btn = $('#btn-repair');
+    btn.disabled = true;
+    btn.textContent = '修复中…';
+    try {
+      const r = await fetch('/api/repair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const j = await r.json();
+      repairNote = { text: (j.actions || []).join('；') || '完成', at: Date.now() };
+      await tick();
+    } catch (e) {
+      repairNote = { text: '请求失败：' + e.message, at: Date.now() };
+      await tick();
+    }
+    btn.disabled = false;
+    btn.textContent = '一键修复';
+  });
+  $('#btn-logs').addEventListener('click', () => {
+    fetch('/api/open-logs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
+  });
+
+  $('#btn-switch').addEventListener('click', async () => {
+    const sel = $('#acct-select');
+    const uin = Number(sel.value);
+    if (!uin) {
+      $('#acct-hint').textContent = '没有可选的账号';
+      return;
+    }
+    const cur = ((state.setup || {}).accounts || []).find((a) => a.current);
+    if (cur && Number(cur.uin) === uin) {
+      $('#acct-hint').textContent = '已经是这个账号';
+      return;
+    }
+    if (!confirm(`切换到 QQ ${uin}？\n桥接会重启，监视台会短暂断开几秒。`)) return;
+    const btn = $('#btn-switch');
+    btn.disabled = true;
+    btn.textContent = '切换中…';
+    $('#acct-hint').textContent = '正在切换，等待桥接重启…';
+    try {
+      const r = await fetch('/api/switch-account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uin }),
+      });
+      const j = await r.json();
+      if (!j.ok) {
+        alert(j.error || '切换失败');
+      } else {
+        for (let i = 0; i < 90; i++) {
+          await new Promise((res) => setTimeout(res, 1000));
+          try {
+            const st = await (await fetch('/api/state', { cache: 'no-store' })).json();
+            if (Number(st.setup?.qq?.expected) === uin) {
+              state = st;
+              acctSignature = '';
+              renderHeader();
+              renderSetup();
+              renderTasks();
+              renderQueue();
+              renderHistory();
+              break;
+            }
+          } catch {}
+        }
+      }
+    } catch (e) {
+      alert('切换请求失败：' + e.message);
+    }
+    btn.disabled = false;
+    btn.textContent = '切换连接';
+  });
+
+  // 安装为桌面应用（PWA）
+  let deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+  });
+  $('#install-app').addEventListener('click', async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      deferredPrompt = null;
+      return;
+    }
+    alert('如果浏览器支持，可在 Chrome / Edge 的「菜单 → 应用 / 安装此站点为应用」里安装。\n也可以直接双击桌面上的「QQ任务控制台」快捷方式，用独立窗口打开。');
+  });
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+
+  tick();
+  setInterval(tick, 1000);
+  loadLog();
+  setInterval(loadLog, 3000);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+{
+  "snowluma": {
+    "homeDir": "D:\\path\\to\\SnowLuma",
+    "botUin": 0,
+    "autoStart": false
+  },
+  "dsh": {
+    "exe": "C:\\path\\to\\DeepSeek Harness\\DeepSeek Harness.exe",
+    "cli": "C:\\path\\to\\DeepSeek Harness\\resources\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh\\lib\\bin.js",
+    "profile": "headless",
+    "patchFile": "config\\cred-enable.yml",
+    "permissionMode": "danger-full-access",
+    "taskTimeoutMs": 1800000
+  },
+  "access": {
+    "owners": [2113929217, 2113929218, 2113929219],
+    "groups": [],
+    "groupPrefix": ""
+  },
+  "behavior": {
+    "ack": true,
+    "trigger": "任务开始",
+    "progressEveryMs": 300000,
+    "progressMax": 3,
+    "maxQueuePerChat": 3,
+    "maxConcurrentTasks": 2,
+    "ignoreOlderThanSec": 300
+  },
+  "ui": {
+    "enabled": true,
+    "host": "127.0.0.1",
+    "port": 3200
+  },
+  "workRoot": "work"
+}

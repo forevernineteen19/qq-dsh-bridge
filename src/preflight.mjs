@@ -21,6 +21,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { snowLumaProcessPids } from './snowluma-guard.mjs';
 import { ensureConfigInteractive } from './init-config.mjs';
+import { normalizeOneBotPorts } from './accounts.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -28,10 +29,6 @@ const CFG_PATH = path.join(ROOT, 'config.json');
 const STATE_DIR = path.join(ROOT, 'state');
 const UI_URL = 'http://127.0.0.1:3200';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-function readJsonFile(file) {
-  return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
-}
 
 let problems = 0;
 const ok = (m) => console.log(`  ✔ ${m}`);
@@ -93,74 +90,19 @@ function findPidByPort(port) {
   }
 }
 
-/** 读所有 onebot_<uin>.json，保证机器人号端口不被其他账号占用 */
+/** 整理所有账号 OneBot 端口，避免冲突 */
 function ensureOneBotPorts(cfg) {
-  const dir = path.join(cfg.snowluma.homeDir, 'config');
-  if (!fs.existsSync(dir)) {
-    warn(`SnowLuma 配置目录不存在：${dir}`);
-    return { changed: false, botFile: null };
+  const res = normalizeOneBotPorts(cfg.snowluma.homeDir, cfg.snowluma.botUin);
+  if (!res.accounts.length) {
+    warn('还没有 onebot_<QQ号>.json：请先登录一次 QQ 让 SnowLuma 生成');
+    return { changed: res.changed };
   }
-  const files = fs.readdirSync(dir).filter((f) => /^onebot_\d+\.json$/.test(f));
-  const botUin = Number(cfg.snowluma.botUin);
-  const botName = `onebot_${botUin}.json`;
-  const botFile = path.join(dir, botName);
-  if (!fs.existsSync(botFile)) {
-    warn(`还没有 ${botName}：请先登录 QQ ${botUin} 一次（SnowLuma 会自动生成），然后重新运行 setup.cmd`);
-    return { changed: false, botFile: null };
+  for (const c of res.changes) ok(c);
+  for (const a of res.accounts) {
+    ok(`账号 ${a.uin}：HTTP ${a.http?.port || '?'} / WS ${a.ws?.port || '?'}`);
   }
-
-  const configs = files.map((f) => ({
-    file: path.join(dir, f),
-    uin: Number((f.match(/onebot_(\d+)\.json/) || [])[1]),
-    data: readJsonFile(path.join(dir, f)),
-  }));
-
-  const used = new Set([5099, 3200]);
-  const addPorts = (data) => {
-    for (const s of data.networks?.httpServers || []) if (s.port) used.add(Number(s.port));
-    for (const s of data.networks?.wsServers || []) if (s.port) used.add(Number(s.port));
-  };
-
-  const bot = configs.find((c) => c.uin === botUin);
-  addPorts(bot.data);
-  const summary = [];
-  const botHttp = bot.data.networks?.httpServers?.[0];
-  const botWs = bot.data.networks?.wsServers?.[0];
-  summary.push(`机器人 ${botUin}：HTTP ${botHttp?.port || '?'} / WS ${botWs?.port || '?'}`);
-
-  let changed = false;
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  for (const c of configs) {
-    if (c.uin === botUin) continue;
-    let thisChanged = false;
-    for (const key of ['httpServers', 'wsServers']) {
-      const desired = key === 'httpServers' ? 3002 : 3003;
-      for (const s of c.data.networks?.[key] || []) {
-        const port = Number(s.port || 0);
-        if (!port || used.has(port)) {
-          let next = desired;
-          while (used.has(next) || next === 5099 || next === 3200 || next === 3000 || next === 3001) next += 2;
-          s.port = next;
-          used.add(next);
-          thisChanged = true;
-        } else {
-          used.add(port);
-        }
-      }
-    }
-    if (thisChanged) {
-      fs.copyFileSync(c.file, `${c.file}.bak-${stamp}`);
-      fs.writeFileSync(c.file, JSON.stringify(c.data, null, 2), 'utf8');
-      changed = true;
-      summary.push(`账号 ${c.uin} 端口冲突已调整：HTTP ${c.data.networks?.httpServers?.[0]?.port} / WS ${c.data.networks?.wsServers?.[0]?.port}`);
-    } else {
-      summary.push(`账号 ${c.uin}：HTTP ${c.data.networks?.httpServers?.[0]?.port} / WS ${c.data.networks?.wsServers?.[0]?.port}`);
-    }
-  }
-
-  for (const s of summary) ok(s);
-  if (changed) warn('端口有调整，SnowLuma 需要重启才能生效');
-  return { changed, botFile };
+  if (res.changed) warn('端口有调整，SnowLuma 需要重启才能生效');
+  return { changed: res.changed };
 }
 
 function startSupervisorIfNeeded() {
@@ -261,6 +203,13 @@ async function main() {
 
   step(2, 'OneBot 端口');
   const ports = ensureOneBotPorts(cfg);
+
+  if (!Number(cfg.snowluma?.botUin)) {
+    console.log('');
+    console.log('首次配置已完成，但还没有选择要连接的 QQ 号。');
+    console.log('下一步：双击「一键连接.cmd」选择账号并启动；之后再用 setup.cmd 可以做链路自检。');
+    process.exit(problems > 0 ? 1 : 0);
+  }
 
   step(3, '启动守护 / SnowLuma');
   startSupervisorIfNeeded();

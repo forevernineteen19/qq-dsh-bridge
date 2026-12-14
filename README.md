@@ -70,6 +70,8 @@ Copy-Item config.example.json config.json
 notepad config.json
 ```
 
+> 如果先运行的是 `setup.cmd`：首次写完 `config.json` 后，它会提示你双击 `一键连接.cmd` 选择 QQ 账号（`setup.cmd` 只做环境自检，不替你做账号选择）。
+
 需要填写的关键字段：
 
 | 字段 | 说明 |
